@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Front-End</title>
+</head>
+<body>
+<h1>Welcome A Nice Job 😂 </h1>
+
+
+
+<form id="contact-form">
+    <input id="name" placeholder="Enter your name" required><br>
+    <textarea id="message" placeholder="Enter your message" required></textarea><br>
+    <button type="submit">Submit</button>   
+</form>
+
+
+
+<script>
+    const form = document.getElementById('contact-form');
+    const nameInput = document.getElementById('name');
+    const messageInput = document.getElementById('message');
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const formData = {
+            name: nameInput.value,
+            message: messageInput.value
+        };
+
+        fetch('http://localhost:3000/contact', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(formData)
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`Server error: ${response.status} ${response.statusText}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            alert(data.message);
+            console.log('Contact form submitted successfully:', data);
+            nameInput.value = '';
+            messageInput.value = '';
+        })
+        .catch(error => {
+            console.error('Error submitting contact form:', error);
+        });
+    });
+ 
+</script>
+
+</body>
+</html>
