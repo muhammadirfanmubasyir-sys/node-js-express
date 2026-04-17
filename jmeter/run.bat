@@ -1,0 +1,1 @@
+ jmeter -n -t plan/node-js-express-load-test.jmx -l logs/all-results.jtl -e -o all-report
