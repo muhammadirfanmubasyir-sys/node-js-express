@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Node.js Express API</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            max-width: 800px;
+            padding: 2rem;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        h1 {
+            color: #667eea;
+            margin-bottom: 1rem;
+            font-size: 2.5rem;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 2rem;
+            font-size: 1.1rem;
+        }
+        .endpoints {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        .endpoints h2 {
+            color: #495057;
+            margin-bottom: 1rem;
+            font-size: 1.3rem;
+        }
+        .endpoint-list {
+            list-style: none;
+        }
+        .endpoint-list li {
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #dee2e6;
+        }
+        .endpoint-list li:last-child {
+            border-bottom: none;
+        }
+        .method {
+            display: inline-block;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            margin-right: 0.5rem;
+            min-width: 50px;
+            text-align: center;
+        }
+        .get { background: #28a745; color: white; }
+        .post { background: #007bff; color: white; }
+        .put { background: #ffc107; color: black; }
+        .delete { background: #dc3545; color: white; }
+        .path {
+            font-family: 'Consolas', 'Monaco', monospace;
+            color: #495057;
+        }
+        .description {
+            color: #6c757d;
+            margin-left: 0.5rem;
+        }
+        .btn {
+            display: inline-block;
+            padding: 0.75rem 1.5rem;
+            background: #667eea;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            margin-right: 1rem;
+            margin-bottom: 1rem;
+            transition: background 0.3s ease;
+        }
+        .btn:hover {
+            background: #5a6fd6;
+        }
+        .btn.secondary {
+            background: #6c757d;
+        }
+        .btn.secondary:hover {
+            background: #5a6268;
+        }
+        .features {
+            margin-top: 2rem;
+            padding-top: 2rem;
+            border-top: 1px solid #dee2e6;
+        }
+        .features h2 {
+            color: #495057;
+            margin-bottom: 1rem;
+        }
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+        }
+        .feature {
+            padding: 1rem;
+            background: #f8f9fa;
+            border-radius: 6px;
+            text-align: center;
+        }
+        .feature-icon {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+        .feature-title {
+            font-weight: bold;
+            color: #495057;
+            margin-bottom: 0.25rem;
+        }
+        .feature-desc {
+            font-size: 0.9rem;
+            color: #6c757d;
+        }
+        @media (max-width: 600px) {
+            .container {
+                margin: 1rem;
+                padding: 1rem;
+            }
+            h1 {
+                font-size: 1.8rem;
+            }
+            .btn {
+                display: block;
+                margin-bottom: 0.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Node.js Express API</h1>
+        <p class="subtitle">Production-ready REST API with authentication, validation, and security</p>
+        
+        <div class="endpoints">
+            <h2>API Endpoints</h2>
+            <ul class="endpoint-list">
+                <li>
+                    <span class="method get">GET</span>
+                    <span class="path">/api/products</span>
+                    <span class="description">- Get all products with pagination</span>
+                </li>
+                <li>
+                    <span class="method get">GET</span>
+                    <span class="path">/api/products/:id</span>
+                    <span class="description">- Get product by ID</span>
+                </li>
+                <li>
+                    <span class="method post">POST</span>
+                    <span class="path">/api/products</span>
+                    <span class="description">- Create new product (Admin)</span>
+                </li>
+                <li>
+                    <span class="method put">PUT</span>
+                    <span class="path">/api/products/:id</span>
+                    <span class="description">- Update product (Admin)</span>
+                </li>
+                <li>
+                    <span class="method delete">DELETE</span>
+                    <span class="path">/api/products/:id</span>
+                    <span class="description">- Delete product (Admin)</span>
+                </li>
+                <li>
+                    <span class="method post">POST</span>
+                    <span class="path">/api/auth/register</span>
+                    <span class="description">- Register new user</span>
+                </li>
+                <li>
+                    <span class="method post">POST</span>
+                    <span class="path">/api/auth/login</span>
+                    <span class="description">- Login user</span>
+                </li>
+                <li>
+                    <span class="method get">GET</span>
+                    <span class="path">/api/auth/me</span>
+                    <span class="description">- Get current user (Auth)</span>
+                </li>
+                <li>
+                    <span class="method post">POST</span>
+                    <span class="path">/api/contact</span>
+                    <span class="description">- Submit contact form</span>
+                </li>
+                <li>
+                    <span class="method get">GET</span>
+                    <span class="path">/health</span>
+                    <span class="description">- Health check</span>
+                </li>
+            </ul>
+        </div>
+        
+        <div>
+            <a href="/api/docs" class="btn">API Documentation</a>
+            <a href="/health" class="btn secondary">Health Check</a>
+        </div>
+        
+        <div class="features">
+            <h2>Features</h2>
+            <div class="feature-grid">
+                <div class="feature">
+                    <div class="feature-icon">🔐</div>
+                    <div class="feature-title">Authentication</div>
+                    <div class="feature-desc">JWT-based authentication with role-based access control</div>
+                </div>
+                <div class="feature">
+                    <div class="feature-icon">🛡️</div>
+                    <div class="feature-title">Security</div>
+                    <div class="feature-desc">Helmet, rate limiting, XSS protection, and more</div>
+                </div>
+                <div class="feature">
+                    <div class="feature-icon">✅</div>
+                    <div class="feature-title">Validation</div>
+                    <div class="feature-desc">Request validation with Joi schemas</div>
+                </div>
+                <div class="feature">
+                    <div class="feature-icon">📝</div>
+                    <div class="feature-title">Logging</div>
+                    <div class="feature-desc">Structured logging with Winston</div>
+                </div>
+                <div class="feature">
+                    <div class="feature-icon">🐳</div>
+                    <div class="feature-title">Docker</div>
+                    <div class="feature-desc">Docker and Docker Compose support</div>
+                </div>
+                <div class="feature">
+                    <div class="feature-icon">🧪</div>
+                    <div class="feature-title">Testing</div>
+                    <div class="feature-desc">Jest and Supertest for API testing</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

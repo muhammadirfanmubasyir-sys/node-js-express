@@ -1,0 +1,53 @@
+module.exports = {
+  env: {
+    node: true,
+    commonjs: true,
+    es2021: true,
+    jest: true
+  },
+  extends: ['eslint:recommended'],
+  parserOptions: {
+    ecmaVersion: 12
+  },
+  rules: {
+    'no-console': 'warn',
+    'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    'no-var': 'error',
+    'prefer-const': 'error',
+    'prefer-template': 'warn',
+    'eqeqeq': ['error', 'always'],
+    'curly': ['error', 'multi-line'],
+    'no-throw-literal': 'error',
+    'no-return-await': 'error',
+    'require-await': 'error',
+    'no-async-promise-executor': 'error',
+    'no-await-in-loop': 'warn',
+    'no-promise-executor-return': 'error',
+    'prefer-promise-reject-errors': 'error',
+    'no-misleading-character-class': 'error',
+    'no-prototype-builtins': 'error',
+    'no-self-compare': 'error',
+    'no-template-curly-in-string': 'warn',
+    'no-unmodified-loop-condition': 'error',
+    'no-unreachable-loop': 'error',
+    'no-unused-private-class-members': 'error',
+    'no-use-before-define': ['error', { functions: false, classes: true, variables: true }],
+    'no-useless-backreference': 'error',
+    'no-useless-call': 'error',
+    'no-useless-catch': 'error',
+    'no-useless-computed-key': 'error',
+    'no-useless-concat': 'error',
+    'no-useless-constructor': 'error',
+    'no-useless-escape': 'error',
+    'no-useless-rename': 'error',
+    'no-useless-return': 'error',
+    'no-void': 'error',
+    'no-with': 'error',
+    'prefer-arrow-callback': 'error',
+    'prefer-exponentiation-operator': 'error',
+    'prefer-regex-literals': 'error',
+    'rest-spread-spacing': ['error', 'never'],
+    'semi': ['error', 'always'],
+    'strict': ['error', 'global']
+  }
+};
