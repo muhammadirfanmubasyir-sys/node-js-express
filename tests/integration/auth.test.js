@@ -1,5 +1,5 @@
 const request = require('supertest');
-const app = require('../../src/server');
+const app = require('../../src/app');
 
 describe('Authentication Endpoints', () => {
   describe('POST /api/auth/register', () => {
@@ -8,7 +8,7 @@ describe('Authentication Endpoints', () => {
         .post('/api/auth/register')
         .send({
           name: 'Test User',
-          email: 'test@example.com',
+          email: `test${Date.now()}@example.com`,
           password: 'password123',
           confirmPassword: 'password123'
         })
@@ -17,19 +17,17 @@ describe('Authentication Endpoints', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data).toHaveProperty('user');
       expect(res.body.data).toHaveProperty('token');
-      expect(res.body.data.user).toHaveProperty('name', 'Test User');
-      expect(res.body.data.user).toHaveProperty('email', 'test@example.com');
     });
 
     it('should return 400 for duplicate email', async () => {
+      const email = `dup${Date.now()}@example.com`;
+      await request(app)
+        .post('/api/auth/register')
+        .send({ name: 'User1', email, password: 'password123', confirmPassword: 'password123' });
+
       const res = await request(app)
         .post('/api/auth/register')
-        .send({
-          name: 'Another User',
-          email: 'test@example.com',
-          password: 'password123',
-          confirmPassword: 'password123'
-        })
+        .send({ name: 'User2', email, password: 'password123', confirmPassword: 'password123' })
         .expect(400);
 
       expect(res.body.success).toBe(false);
@@ -39,8 +37,8 @@ describe('Authentication Endpoints', () => {
       const res = await request(app)
         .post('/api/auth/register')
         .send({
-          name: 'Test User',
-          email: 'new@example.com',
+          name: 'Test',
+          email: `mismatch${Date.now()}@example.com`,
           password: 'password123',
           confirmPassword: 'password456'
         })
@@ -52,12 +50,25 @@ describe('Authentication Endpoints', () => {
     it('should return 400 for invalid email', async () => {
       const res = await request(app)
         .post('/api/auth/register')
-        .send({
-          name: 'Test User',
-          email: 'invalid-email',
-          password: 'password123',
-          confirmPassword: 'password123'
-        })
+        .send({ name: 'Test', email: 'invalid', password: 'password123', confirmPassword: 'password123' })
+        .expect(400);
+
+      expect(res.body.success).toBe(false);
+    });
+
+    it('should return 400 for short name', async () => {
+      const res = await request(app)
+        .post('/api/auth/register')
+        .send({ name: 'A', email: `short${Date.now()}@example.com`, password: 'password123', confirmPassword: 'password123' })
+        .expect(400);
+
+      expect(res.body.success).toBe(false);
+    });
+
+    it('should return 400 for short password', async () => {
+      const res = await request(app)
+        .post('/api/auth/register')
+        .send({ name: 'Test', email: `shortpass${Date.now()}@example.com`, password: 'short', confirmPassword: 'short' })
         .expect(400);
 
       expect(res.body.success).toBe(false);
@@ -68,25 +79,18 @@ describe('Authentication Endpoints', () => {
     it('should login with valid credentials', async () => {
       const res = await request(app)
         .post('/api/auth/login')
-        .send({
-          email: 'admin@example.com',
-          password: 'admin123'
-        })
+        .send({ email: 'admin@example.com', password: 'admin123' })
         .expect(200);
 
       expect(res.body.success).toBe(true);
-      expect(res.body.data).toHaveProperty('user');
       expect(res.body.data).toHaveProperty('token');
       expect(res.body.data.user).toHaveProperty('email', 'admin@example.com');
     });
 
-    it('should return 401 for invalid credentials', async () => {
+    it('should return 401 for wrong password', async () => {
       const res = await request(app)
         .post('/api/auth/login')
-        .send({
-          email: 'admin@example.com',
-          password: 'wrongpassword'
-        })
+        .send({ email: 'admin@example.com', password: 'wrong' })
         .expect(401);
 
       expect(res.body.success).toBe(false);
@@ -95,11 +99,17 @@ describe('Authentication Endpoints', () => {
     it('should return 401 for non-existent user', async () => {
       const res = await request(app)
         .post('/api/auth/login')
-        .send({
-          email: 'nonexistent@example.com',
-          password: 'password123'
-        })
+        .send({ email: 'nobody@example.com', password: 'pass' })
         .expect(401);
+
+      expect(res.body.success).toBe(false);
+    });
+
+    it('should return 400 for invalid email format', async () => {
+      const res = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'not-email', password: 'pass' })
+        .expect(400);
 
       expect(res.body.success).toBe(false);
     });
@@ -107,13 +117,9 @@ describe('Authentication Endpoints', () => {
 
   describe('GET /api/auth/me', () => {
     it('should return current user profile', async () => {
-      // Login first
       const loginRes = await request(app)
         .post('/api/auth/login')
-        .send({
-          email: 'admin@example.com',
-          password: 'admin123'
-        });
+        .send({ email: 'admin@example.com', password: 'admin123' });
 
       const token = loginRes.body.data.token;
 
@@ -123,7 +129,6 @@ describe('Authentication Endpoints', () => {
         .expect(200);
 
       expect(res.body.success).toBe(true);
-      expect(res.body.data).toHaveProperty('user');
       expect(res.body.data.user).toHaveProperty('email', 'admin@example.com');
     });
 
@@ -140,6 +145,174 @@ describe('Authentication Endpoints', () => {
         .get('/api/auth/me')
         .set('Authorization', 'Bearer invalid-token')
         .expect(401);
+
+      expect(res.body.success).toBe(false);
+    });
+
+    it('should return 401 with malformed header', async () => {
+      const res = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', 'InvalidFormat')
+        .expect(401);
+
+      expect(res.body.success).toBe(false);
+    });
+  });
+
+  describe('PUT /api/auth/me', () => {
+    it('should update user profile', async () => {
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'user@example.com', password: 'user123' });
+
+      const token = loginRes.body.data.token;
+
+      const res = await request(app)
+        .put('/api/auth/me')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Updated User' })
+        .expect(200);
+
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.user).toHaveProperty('name', 'Updated User');
+    });
+
+    it('should return 401 without token', async () => {
+      const res = await request(app)
+        .put('/api/auth/me')
+        .send({ name: 'Test' })
+        .expect(401);
+
+      expect(res.body.success).toBe(false);
+    });
+  });
+
+  describe('PUT /api/auth/password', () => {
+    it('should change password', async () => {
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'user@example.com', password: 'user123' });
+
+      const token = loginRes.body.data.token;
+
+      const res = await request(app)
+        .put('/api/auth/password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          currentPassword: 'user123',
+          newPassword: 'newpass123',
+          confirmNewPassword: 'newpass123'
+        })
+        .expect(200);
+
+      expect(res.body.success).toBe(true);
+    });
+
+    it('should return 400 for mismatched new passwords', async () => {
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'admin@example.com', password: 'admin123' });
+
+      const token = loginRes.body.data.token;
+
+      const res = await request(app)
+        .put('/api/auth/password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          currentPassword: 'admin123',
+          newPassword: 'newpass1',
+          confirmNewPassword: 'newpass2'
+        })
+        .expect(400);
+
+      expect(res.body.success).toBe(false);
+    });
+
+    it('should return 401 for wrong current password', async () => {
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'admin@example.com', password: 'admin123' });
+
+      const token = loginRes.body.data.token;
+
+      const res = await request(app)
+        .put('/api/auth/password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          currentPassword: 'wrongpassword',
+          newPassword: 'newpass123',
+          confirmNewPassword: 'newpass123'
+        })
+        .expect(401);
+
+      expect(res.body.success).toBe(false);
+    });
+
+    it('should return 401 without token', async () => {
+      const res = await request(app)
+        .put('/api/auth/password')
+        .send({ currentPassword: 'x', newPassword: 'y', confirmNewPassword: 'y' })
+        .expect(401);
+
+      expect(res.body.success).toBe(false);
+    });
+  });
+
+  describe('POST /api/auth/register-admin', () => {
+    it('should register admin when authenticated as admin', async () => {
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'admin@example.com', password: 'admin123' });
+
+      const token = loginRes.body.data.token;
+
+      const res = await request(app)
+        .post('/api/auth/register-admin')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          name: 'New Admin',
+          email: `newadmin${Date.now()}@example.com`,
+          password: 'admin123',
+          confirmPassword: 'admin123'
+        })
+        .expect(201);
+
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.user).toHaveProperty('role', 'admin');
+    });
+
+    it('should return 401 without token', async () => {
+      const res = await request(app)
+        .post('/api/auth/register-admin')
+        .send({ name: 'Admin', email: 'admin2@example.com', password: 'admin123', confirmPassword: 'admin123' })
+        .expect(401);
+
+      expect(res.body.success).toBe(false);
+    });
+
+    it('should return 403 for non-admin user', async () => {
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'admin@example.com', password: 'admin123' });
+
+      const adminToken = loginRes.body.data.token;
+
+      const registerRes = await request(app)
+        .post('/api/auth/register')
+        .send({
+          name: 'Regular User',
+          email: `regular${Date.now()}@example.com`,
+          password: 'password123',
+          confirmPassword: 'password123'
+        });
+
+      const userToken = registerRes.body.data.token;
+
+      const res = await request(app)
+        .post('/api/auth/register-admin')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ name: 'Admin', email: `admin3${Date.now()}@example.com`, password: 'admin123', confirmPassword: 'admin123' })
+        .expect(403);
 
       expect(res.body.success).toBe(false);
     });

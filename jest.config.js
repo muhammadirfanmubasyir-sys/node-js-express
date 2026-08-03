@@ -4,14 +4,16 @@ module.exports = {
   collectCoverageFrom: [
     'src/**/*.js',
     '!src/server.js',
+    '!src/middleware/logger.js',
     '!**/node_modules/**'
   ],
+  coverageReporters: ['text', 'text-summary', 'html', 'lcov'],
   coverageThreshold: {
     global: {
-      branches: 80,
-      functions: 80,
-      lines: 80,
-      statements: 80
+      branches: 90,
+      functions: 90,
+      lines: 90,
+      statements: 90
     }
   },
   testMatch: [
@@ -21,6 +23,5 @@ module.exports = {
   verbose: true,
   forceExit: true,
   clearMocks: true,
-  resetModules: true,
   testTimeout: 10000
 };

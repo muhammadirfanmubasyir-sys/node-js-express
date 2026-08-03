@@ -1,5 +1,5 @@
 const request = require('supertest');
-const app = require('../../src/server');
+const app = require('../../src/app');
 
 describe('Health Endpoints', () => {
   describe('GET /health', () => {
@@ -8,11 +8,32 @@ describe('Health Endpoints', () => {
         .get('/health')
         .expect(200);
 
-      expect(res.body).toHaveProperty('status', 'OK');
+      expect(res.body).toHaveProperty('message', 'OK');
       expect(res.body).toHaveProperty('uptime');
       expect(res.body).toHaveProperty('timestamp');
+      expect(res.body).toHaveProperty('date');
       expect(res.body).toHaveProperty('system');
       expect(res.body).toHaveProperty('process');
+    });
+
+    it('should include system info', async () => {
+      const res = await request(app)
+        .get('/health')
+        .expect(200);
+
+      expect(res.body.system).toHaveProperty('platform');
+      expect(res.body.system).toHaveProperty('totalMemory');
+      expect(res.body.system).toHaveProperty('cpus');
+    });
+
+    it('should include process info', async () => {
+      const res = await request(app)
+        .get('/health')
+        .expect(200);
+
+      expect(res.body.process).toHaveProperty('pid');
+      expect(res.body.process).toHaveProperty('nodeVersion');
+      expect(res.body.process).toHaveProperty('memoryUsage');
     });
   });
 
@@ -24,6 +45,9 @@ describe('Health Endpoints', () => {
 
       expect(res.body).toHaveProperty('status', 'ready');
       expect(res.body).toHaveProperty('services');
+      expect(res.body.services).toHaveProperty('database');
+      expect(res.body.services).toHaveProperty('cache');
+      expect(res.body.services).toHaveProperty('api');
     });
   });
 
@@ -34,6 +58,7 @@ describe('Health Endpoints', () => {
         .expect(200);
 
       expect(res.body).toHaveProperty('status', 'alive');
+      expect(res.body).toHaveProperty('timestamp');
     });
   });
 });
