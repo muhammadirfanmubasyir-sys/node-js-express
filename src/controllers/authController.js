@@ -1,48 +1,35 @@
 const { ApiError, asyncHandler } = require('../middleware/error');
-const { generateToken, users } = require('../middleware/auth');
+const { generateToken } = require('../middleware/auth');
+const User = require('../models/User');
+const { logger } = require('../utils/logger');
 
 // @desc    Register user
 // @route   POST /api/auth/register
 // @access  Public
 const register = asyncHandler(async (req, res) => {
   const { name, email, password, confirmPassword } = req.body;
+  logger.info(`Registering user: ${email}`);
 
-  // Check if passwords match
   if (password !== confirmPassword) {
+    logger.error('Registration failed: Passwords do not match');
     throw new ApiError(400, 'Passwords do not match');
   }
 
-  // Check if user already exists
-  const existingUser = users.find(u => u.email === email);
+  const existingUser = await User.findOne({ email });
   if (existingUser) {
+    logger.error(`Registration failed: Email already exists - ${email}`);
     throw new ApiError(400, 'User with this email already exists');
   }
 
-  // Create new user (in production, hash password and save to database)
-  const newUser = {
-    id: users.length + 1,
-    name,
-    email,
-    password, // In production, this would be hashed
-    role: 'user',
-    createdAt: new Date().toISOString()
-  };
+  const newUser = await User.create({ name, email, password, role: 'user' });
 
-  users.push(newUser);
-
-  // Generate token
-  const token = generateToken(newUser.id, newUser.role);
+  const token = generateToken(newUser._id, newUser.role);
 
   res.status(201).json({
     success: true,
     message: 'User registered successfully',
     data: {
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role
-      },
+      user: newUser.toPublicJSON(),
       token
     }
   });
@@ -53,31 +40,27 @@ const register = asyncHandler(async (req, res) => {
 // @access  Public
 const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
+  logger.info(`Login attempt for: ${email}`);
 
-  // Find user by email
-  const user = users.find(u => u.email === email);
+  const user = await User.findOne({ email }).select('+password');
   if (!user) {
+    logger.error(`Login failed: User not found - ${email}`);
     throw new ApiError(401, 'Invalid email or password');
   }
 
-  // Check password (in production, use bcrypt.compare)
-  if (user.password !== password) {
+  const isMatch = await user.comparePassword(password);
+  if (!isMatch) {
+    logger.error(`Login failed: Invalid password for - ${email}`);
     throw new ApiError(401, 'Invalid email or password');
   }
 
-  // Generate token
-  const token = generateToken(user.id, user.role);
+  const token = generateToken(user._id, user.role);
 
   res.json({
     success: true,
     message: 'Login successful',
     data: {
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role
-      },
+      user: user.toPublicJSON(),
       token
     }
   });
@@ -87,6 +70,7 @@ const login = asyncHandler(async (req, res) => {
 // @route   GET /api/auth/me
 // @access  Private
 const getMe = asyncHandler(async (req, res) => {
+  logger.info(`Getting profile for user: ${req.user.id}`);
   res.json({
     success: true,
     data: {
@@ -100,31 +84,23 @@ const getMe = asyncHandler(async (req, res) => {
 // @access  Private
 const updateProfile = asyncHandler(async (req, res) => {
   const { name, email } = req.body;
+  logger.info(`Updating profile for user: ${req.user.id}`);
 
-  // Find user index
-  const userIndex = users.findIndex(u => u.id === req.user.id);
-  if (userIndex === -1) {
+  const user = await User.findById(req.user.id);
+  if (!user) {
+    logger.error(`Profile update failed: User not found - ${req.user.id}`);
     throw new ApiError(404, 'User not found');
   }
 
-  // Update user
-  users[userIndex] = {
-    ...users[userIndex],
-    name: name || users[userIndex].name,
-    email: email || users[userIndex].email,
-    updatedAt: new Date().toISOString()
-  };
+  if (name) user.name = name;
+  if (email) user.email = email;
+  await user.save();
 
   res.json({
     success: true,
     message: 'Profile updated successfully',
     data: {
-      user: {
-        id: users[userIndex].id,
-        name: users[userIndex].name,
-        email: users[userIndex].email,
-        role: users[userIndex].role
-      }
+      user: user.toPublicJSON()
     }
   });
 });
@@ -134,27 +110,27 @@ const updateProfile = asyncHandler(async (req, res) => {
 // @access  Private
 const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword, confirmNewPassword } = req.body;
+  logger.info(`Changing password for user: ${req.user.id}`);
 
-  // Check if new passwords match
   if (newPassword !== confirmNewPassword) {
+    logger.error('Password change failed: New passwords do not match');
     throw new ApiError(400, 'New passwords do not match');
   }
 
-  // Find user
-  const user = users.find(u => u.id === req.user.id);
+  const user = await User.findById(req.user.id).select('+password');
   if (!user) {
+    logger.error(`Password change failed: User not found - ${req.user.id}`);
     throw new ApiError(404, 'User not found');
   }
 
-  // Check current password (in production, use bcrypt.compare)
-  if (user.password !== currentPassword) {
+  const isMatch = await user.comparePassword(currentPassword);
+  if (!isMatch) {
+    logger.error(`Password change failed: Current password incorrect - ${req.user.id}`);
     throw new ApiError(401, 'Current password is incorrect');
   }
 
-  // Update password (in production, hash the new password)
-  const userIndex = users.findIndex(u => u.id === req.user.id);
-  users[userIndex].password = newPassword;
-  users[userIndex].updatedAt = new Date().toISOString();
+  user.password = newPassword;
+  await user.save();
 
   res.json({
     success: true,
@@ -167,43 +143,28 @@ const changePassword = asyncHandler(async (req, res) => {
 // @access  Private/Admin
 const registerAdmin = asyncHandler(async (req, res) => {
   const { name, email, password, confirmPassword } = req.body;
+  logger.info(`Registering admin: ${email}`);
 
-  // Check if passwords match
   if (password !== confirmPassword) {
+    logger.error('Admin registration failed: Passwords do not match');
     throw new ApiError(400, 'Passwords do not match');
   }
 
-  // Check if user already exists
-  const existingUser = users.find(u => u.email === email);
+  const existingUser = await User.findOne({ email });
   if (existingUser) {
+    logger.error(`Admin registration failed: Email already exists - ${email}`);
     throw new ApiError(400, 'User with this email already exists');
   }
 
-  // Create new admin user (in production, hash password and save to database)
-  const newAdmin = {
-    id: users.length + 1,
-    name,
-    email,
-    password, // In production, this would be hashed
-    role: 'admin',
-    createdAt: new Date().toISOString()
-  };
+  const newAdmin = await User.create({ name, email, password, role: 'admin' });
 
-  users.push(newAdmin);
-
-  // Generate token
-  const token = generateToken(newAdmin.id, newAdmin.role);
+  const token = generateToken(newAdmin._id, newAdmin.role);
 
   res.status(201).json({
     success: true,
     message: 'Admin registered successfully',
     data: {
-      user: {
-        id: newAdmin.id,
-        name: newAdmin.name,
-        email: newAdmin.email,
-        role: newAdmin.role
-      },
+      user: newAdmin.toPublicJSON(),
       token
     }
   });

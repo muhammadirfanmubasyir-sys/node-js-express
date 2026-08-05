@@ -5,6 +5,7 @@ module.exports = {
     'src/**/*.js',
     '!src/server.js',
     '!src/middleware/logger.js',
+    '!src/utils/seed.js',
     '!**/node_modules/**'
   ],
   coverageReporters: ['text', 'text-summary', 'html', 'lcov'],
@@ -23,5 +24,5 @@ module.exports = {
   verbose: true,
   forceExit: true,
   clearMocks: true,
-  testTimeout: 10000
+  testTimeout: 30000
 };

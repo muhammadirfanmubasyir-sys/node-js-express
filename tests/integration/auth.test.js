@@ -1,5 +1,23 @@
 const request = require('supertest');
-const app = require('../../src/app');
+const { connect, disconnect, clearDatabase } = require('../setup');
+const User = require('../../src/models/User');
+
+let app;
+
+beforeAll(async () => {
+  await connect();
+  app = require('../../src/app');
+});
+
+afterAll(async () => {
+  await disconnect();
+});
+
+beforeEach(async () => {
+  await clearDatabase();
+  await User.create({ name: 'Admin', email: 'admin@example.com', password: 'admin1234', role: 'admin' });
+  await User.create({ name: 'User', email: 'user@example.com', password: 'user12345', role: 'user' });
+});
 
 describe('Authentication Endpoints', () => {
   describe('POST /api/auth/register', () => {
@@ -79,7 +97,7 @@ describe('Authentication Endpoints', () => {
     it('should login with valid credentials', async () => {
       const res = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'admin@example.com', password: 'admin123' })
+        .send({ email: 'admin@example.com', password: 'admin1234' })
         .expect(200);
 
       expect(res.body.success).toBe(true);
@@ -119,7 +137,7 @@ describe('Authentication Endpoints', () => {
     it('should return current user profile', async () => {
       const loginRes = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'admin@example.com', password: 'admin123' });
+        .send({ email: 'admin@example.com', password: 'admin1234' });
 
       const token = loginRes.body.data.token;
 
@@ -163,7 +181,7 @@ describe('Authentication Endpoints', () => {
     it('should update user profile', async () => {
       const loginRes = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'user@example.com', password: 'user123' });
+        .send({ email: 'user@example.com', password: 'user12345' });
 
       const token = loginRes.body.data.token;
 
@@ -191,7 +209,7 @@ describe('Authentication Endpoints', () => {
     it('should change password', async () => {
       const loginRes = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'user@example.com', password: 'user123' });
+        .send({ email: 'user@example.com', password: 'user12345' });
 
       const token = loginRes.body.data.token;
 
@@ -199,9 +217,9 @@ describe('Authentication Endpoints', () => {
         .put('/api/auth/password')
         .set('Authorization', `Bearer ${token}`)
         .send({
-          currentPassword: 'user123',
-          newPassword: 'newpass123',
-          confirmNewPassword: 'newpass123'
+          currentPassword: 'user12345',
+          newPassword: 'newpass1234',
+          confirmNewPassword: 'newpass1234'
         })
         .expect(200);
 
@@ -211,7 +229,7 @@ describe('Authentication Endpoints', () => {
     it('should return 400 for mismatched new passwords', async () => {
       const loginRes = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'admin@example.com', password: 'admin123' });
+        .send({ email: 'admin@example.com', password: 'admin1234' });
 
       const token = loginRes.body.data.token;
 
@@ -219,9 +237,9 @@ describe('Authentication Endpoints', () => {
         .put('/api/auth/password')
         .set('Authorization', `Bearer ${token}`)
         .send({
-          currentPassword: 'admin123',
-          newPassword: 'newpass1',
-          confirmNewPassword: 'newpass2'
+          currentPassword: 'admin1234',
+          newPassword: 'newpass1234',
+          confirmNewPassword: 'newpass5678'
         })
         .expect(400);
 
@@ -231,7 +249,7 @@ describe('Authentication Endpoints', () => {
     it('should return 401 for wrong current password', async () => {
       const loginRes = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'admin@example.com', password: 'admin123' });
+        .send({ email: 'admin@example.com', password: 'admin1234' });
 
       const token = loginRes.body.data.token;
 
@@ -240,8 +258,8 @@ describe('Authentication Endpoints', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({
           currentPassword: 'wrongpassword',
-          newPassword: 'newpass123',
-          confirmNewPassword: 'newpass123'
+          newPassword: 'newpass1234',
+          confirmNewPassword: 'newpass1234'
         })
         .expect(401);
 
@@ -262,7 +280,7 @@ describe('Authentication Endpoints', () => {
     it('should register admin when authenticated as admin', async () => {
       const loginRes = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'admin@example.com', password: 'admin123' });
+        .send({ email: 'admin@example.com', password: 'admin1234' });
 
       const token = loginRes.body.data.token;
 
@@ -272,8 +290,8 @@ describe('Authentication Endpoints', () => {
         .send({
           name: 'New Admin',
           email: `newadmin${Date.now()}@example.com`,
-          password: 'admin123',
-          confirmPassword: 'admin123'
+          password: 'admin1234',
+          confirmPassword: 'admin1234'
         })
         .expect(201);
 
@@ -284,7 +302,7 @@ describe('Authentication Endpoints', () => {
     it('should return 401 without token', async () => {
       const res = await request(app)
         .post('/api/auth/register-admin')
-        .send({ name: 'Admin', email: 'admin2@example.com', password: 'admin123', confirmPassword: 'admin123' })
+        .send({ name: 'Admin', email: 'admin2@example.com', password: 'admin1234', confirmPassword: 'admin1234' })
         .expect(401);
 
       expect(res.body.success).toBe(false);
@@ -293,7 +311,7 @@ describe('Authentication Endpoints', () => {
     it('should return 403 for non-admin user', async () => {
       const loginRes = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'admin@example.com', password: 'admin123' });
+        .send({ email: 'admin@example.com', password: 'admin1234' });
 
       const adminToken = loginRes.body.data.token;
 
@@ -311,7 +329,7 @@ describe('Authentication Endpoints', () => {
       const res = await request(app)
         .post('/api/auth/register-admin')
         .set('Authorization', `Bearer ${userToken}`)
-        .send({ name: 'Admin', email: `admin3${Date.now()}@example.com`, password: 'admin123', confirmPassword: 'admin123' })
+        .send({ name: 'Admin', email: `admin3${Date.now()}@example.com`, password: 'admin1234', confirmPassword: 'admin1234' })
         .expect(403);
 
       expect(res.body.success).toBe(false);

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { validate, schemas } = require('../middleware/validate');
 const { asyncHandler, ApiError } = require('../middleware/error');
+const Contact = require('../models/Contact');
 
 /**
  * @swagger
@@ -24,21 +25,16 @@ const { asyncHandler, ApiError } = require('../middleware/error');
 router.post('/', validate(schemas.contact), asyncHandler(async (req, res) => {
   const { name, email, message } = req.body;
 
-  // In production, you would:
-  // 1. Save to database
-  // 2. Send email notification
-  // 3. Add to CRM system
-
-  // Log the contact form submission
-  console.log('Contact form submission:', { name, email, message });
+  const contact = await Contact.create({ name, email, message });
 
   res.status(201).json({
     success: true,
     message: 'Thank you for your message! We will get back to you soon.',
     data: {
-      name,
-      email,
-      submittedAt: new Date().toISOString()
+      id: contact._id,
+      name: contact.name,
+      email: contact.email,
+      submittedAt: contact.createdAt
     }
   });
 }));

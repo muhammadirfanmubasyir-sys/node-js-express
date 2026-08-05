@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const os = require('os');
+const mongoose = require('mongoose');
 
 /**
  * @swagger
@@ -57,22 +58,24 @@ router.get('/', (req, res) => {
  *     responses:
  *       200:
  *         description: Service ready
+ *       503:
+ *         description: Service not ready
  */
 router.get('/ready', (req, res) => {
-  // In production, check if all services are ready
-  // (database, cache, external APIs, etc.)
-  
+  const dbState = mongoose.connection.readyState;
+  const dbReady = dbState === 1;
+
   const readiness = {
-    status: 'ready',
+    status: dbReady ? 'ready' : 'not ready',
     timestamp: Date.now(),
     services: {
-      database: 'ready', // Check actual database connection
-      cache: 'ready',    // Check actual cache connection
-      api: 'ready'       // Check actual API status
+      database: dbReady ? 'ready' : 'unhealthy',
+      cache: 'ready',
+      api: 'ready'
     }
   };
 
-  res.status(200).json(readiness);
+  res.status(dbReady ? 200 : 503).json(readiness);
 });
 
 /**

@@ -1,41 +1,48 @@
 const jwt = require('jsonwebtoken');
 const config = require('../../src/config/env');
+const { connect, disconnect, clearDatabase } = require('../setup');
+const User = require('../../src/models/User');
+const auth = require('../../src/middleware/auth');
+
+const { generateToken, verifyToken, authenticate, authorize, optionalAuth } = auth;
 
 describe('Auth Middleware', () => {
-  let generateToken, verifyToken, authenticate, authorize, optionalAuth, users;
+  beforeAll(async () => {
+    await connect();
+  });
 
-  beforeEach(() => {
-    jest.resetModules();
-    const auth = require('../../src/middleware/auth');
-    generateToken = auth.generateToken;
-    verifyToken = auth.verifyToken;
-    authenticate = auth.authenticate;
-    authorize = auth.authorize;
-    optionalAuth = auth.optionalAuth;
-    users = auth.users;
+  afterAll(async () => {
+    await disconnect();
+  });
+
+  beforeEach(async () => {
+    await clearDatabase();
   });
 
   describe('generateToken', () => {
-    it('should generate a valid JWT token', () => {
-      const token = generateToken(1, 'admin');
+    it('should generate a valid JWT token', async () => {
+      const user = await User.create({ name: 'Admin', email: 'admin@test.com', password: 'password123', role: 'admin' });
+      const token = generateToken(user._id, 'admin');
       expect(typeof token).toBe('string');
       const decoded = jwt.verify(token, config.JWT_SECRET);
-      expect(decoded.id).toBe(1);
+      expect(decoded.id).toBe(user._id.toString());
       expect(decoded.role).toBe('admin');
     });
 
-    it('should generate token with user role', () => {
-      const token = generateToken(2, 'user');
+    it('should generate token with user role', async () => {
+      const user = await User.create({ name: 'User', email: 'user@test.com', password: 'password123', role: 'user' });
+      const token = generateToken(user._id, 'user');
       const decoded = jwt.verify(token, config.JWT_SECRET);
       expect(decoded.role).toBe('user');
     });
   });
 
   describe('verifyToken', () => {
-    it('should verify a valid token', () => {
-      const token = generateToken(1, 'admin');
+    it('should verify a valid token', async () => {
+      const user = await User.create({ name: 'Admin', email: 'admin@test.com', password: 'password123', role: 'admin' });
+      const token = generateToken(user._id, 'admin');
       const decoded = verifyToken(token);
-      expect(decoded.id).toBe(1);
+      expect(decoded.id).toBe(user._id.toString());
     });
 
     it('should throw on invalid token', () => {
@@ -44,26 +51,27 @@ describe('Auth Middleware', () => {
   });
 
   describe('authenticate', () => {
-    it('should call next with user on valid token', () => {
-      const token = generateToken(1, 'admin');
+    it('should call next with user on valid token', async () => {
+      const user = await User.create({ name: 'Admin', email: 'admin@test.com', password: 'password123', role: 'admin' });
+      const token = generateToken(user._id, 'admin');
       const req = { headers: { authorization: `Bearer ${token}` } };
       const res = {};
       const next = jest.fn();
 
-      authenticate(req, res, next);
+      await authenticate(req, res, next);
 
       expect(next).toHaveBeenCalledWith();
       expect(req.user).toBeDefined();
-      expect(req.user.id).toBe(1);
+      expect(req.user.id.toString()).toBe(user._id.toString());
       expect(req.user.role).toBe('admin');
     });
 
-    it('should return 401 if no authorization header', () => {
+    it('should return 401 if no authorization header', async () => {
       const req = { headers: {} };
       const res = {};
       const next = jest.fn();
 
-      authenticate(req, res, next);
+      await authenticate(req, res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 401,
@@ -71,24 +79,24 @@ describe('Auth Middleware', () => {
       }));
     });
 
-    it('should return 401 if authorization header does not start with Bearer', () => {
+    it('should return 401 if authorization header does not start with Bearer', async () => {
       const req = { headers: { authorization: 'Basic abc' } };
       const res = {};
       const next = jest.fn();
 
-      authenticate(req, res, next);
+      await authenticate(req, res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 401
       }));
     });
 
-    it('should return 401 for invalid token', () => {
+    it('should return 401 for invalid token', async () => {
       const req = { headers: { authorization: 'Bearer invalid-token' } };
       const res = {};
       const next = jest.fn();
 
-      authenticate(req, res, next);
+      await authenticate(req, res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 401
@@ -96,27 +104,29 @@ describe('Auth Middleware', () => {
     });
 
     it('should return 401 for expired token', async () => {
-      const token = jwt.sign({ id: 1, role: 'admin' }, config.JWT_SECRET, { expiresIn: '0s' });
+      const user = await User.create({ name: 'Admin', email: 'admin@test.com', password: 'password123', role: 'admin' });
+      const token = jwt.sign({ id: user._id, role: 'admin' }, config.JWT_SECRET, { expiresIn: '0s' });
       const req = { headers: { authorization: `Bearer ${token}` } };
       const res = {};
       const next = jest.fn();
 
       await new Promise(resolve => setTimeout(resolve, 1100));
 
-      authenticate(req, res, next);
+      await authenticate(req, res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 401
       }));
     });
 
-    it('should return 401 if user not found', () => {
-      const token = jwt.sign({ id: 9999, role: 'user' }, config.JWT_SECRET, { expiresIn: '1h' });
+    it('should return 401 if user not found', async () => {
+      const fakeId = '507f1f77bcf86cd799439011';
+      const token = jwt.sign({ id: fakeId, role: 'user' }, config.JWT_SECRET, { expiresIn: '1h' });
       const req = { headers: { authorization: `Bearer ${token}` } };
       const res = {};
       const next = jest.fn();
 
-      authenticate(req, res, next);
+      await authenticate(req, res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 401,
@@ -124,22 +134,29 @@ describe('Auth Middleware', () => {
       }));
     });
 
-    it('should pass unexpected errors to next', () => {
-      const req = { headers: { authorization: 'Bearer ' } };
+    it('should pass generic errors to next', async () => {
+      const user = await User.create({ name: 'Admin', email: 'admin@test.com', password: 'password123', role: 'admin' });
+      const token = generateToken(user._id, 'admin');
+      const req = { headers: { authorization: `Bearer ${token}` } };
       const res = {};
       const next = jest.fn();
 
-      authenticate(req, res, next);
+      const originalFindById = User.findById;
+      User.findById = jest.fn().mockRejectedValue(new Error('Database connection lost'));
 
-      expect(next).toHaveBeenCalled();
-      const error = next.mock.calls[0][0];
-      expect(error).toBeDefined();
+      await authenticate(req, res, next);
+
+      User.findById = originalFindById;
+
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'Database connection lost'
+      }));
     });
   });
 
   describe('authorize', () => {
     it('should call next if user has required role', () => {
-      const req = { user: { id: 1, role: 'admin' } };
+      const req = { user: { id: '1', role: 'admin' } };
       const res = {};
       const next = jest.fn();
 
@@ -150,7 +167,7 @@ describe('Auth Middleware', () => {
     });
 
     it('should return 403 if user does not have required role', () => {
-      const req = { user: { id: 2, role: 'user' } };
+      const req = { user: { id: '2', role: 'user' } };
       const res = {};
       const next = jest.fn();
 
@@ -178,7 +195,7 @@ describe('Auth Middleware', () => {
     });
 
     it('should allow multiple roles', () => {
-      const req = { user: { id: 1, role: 'user' } };
+      const req = { user: { id: '1', role: 'user' } };
       const res = {};
       const next = jest.fn();
 
@@ -190,47 +207,49 @@ describe('Auth Middleware', () => {
   });
 
   describe('optionalAuth', () => {
-    it('should call next without user if no token', () => {
+    it('should call next without user if no token', async () => {
       const req = { headers: {} };
       const res = {};
       const next = jest.fn();
 
-      optionalAuth(req, res, next);
+      await optionalAuth(req, res, next);
 
       expect(next).toHaveBeenCalledWith();
       expect(req.user).toBeUndefined();
     });
 
-    it('should attach user if valid token', () => {
-      const token = generateToken(1, 'admin');
+    it('should attach user if valid token', async () => {
+      const user = await User.create({ name: 'Admin', email: 'admin@test.com', password: 'password123', role: 'admin' });
+      const token = generateToken(user._id, 'admin');
       const req = { headers: { authorization: `Bearer ${token}` } };
       const res = {};
       const next = jest.fn();
 
-      optionalAuth(req, res, next);
+      await optionalAuth(req, res, next);
 
       expect(next).toHaveBeenCalledWith();
       expect(req.user).toBeDefined();
     });
 
-    it('should call next without user for invalid token', () => {
+    it('should call next without user for invalid token', async () => {
       const req = { headers: { authorization: 'Bearer invalid' } };
       const res = {};
       const next = jest.fn();
 
-      optionalAuth(req, res, next);
+      await optionalAuth(req, res, next);
 
       expect(next).toHaveBeenCalledWith();
       expect(req.user).toBeUndefined();
     });
 
-    it('should not attach user if user not found in db', () => {
-      const token = jwt.sign({ id: 9999, role: 'user' }, config.JWT_SECRET, { expiresIn: '1h' });
+    it('should not attach user if user not found in db', async () => {
+      const fakeId = '507f1f77bcf86cd799439011';
+      const token = jwt.sign({ id: fakeId, role: 'user' }, config.JWT_SECRET, { expiresIn: '1h' });
       const req = { headers: { authorization: `Bearer ${token}` } };
       const res = {};
       const next = jest.fn();
 
-      optionalAuth(req, res, next);
+      await optionalAuth(req, res, next);
 
       expect(next).toHaveBeenCalledWith();
       expect(req.user).toBeUndefined();

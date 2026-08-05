@@ -184,6 +184,19 @@ describe('Error Middleware', () => {
 
       config.NODE_ENV = originalNodeEnv;
     });
+
+    it('should use default message when error has no message', () => {
+      const error = new Error();
+      error.message = '';
+      errorHandler(error, req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+        error: expect.objectContaining({
+          message: 'Internal Server Error'
+        })
+      }));
+    });
   });
 
   describe('notFound', () => {

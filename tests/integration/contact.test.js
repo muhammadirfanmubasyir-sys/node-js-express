@@ -1,5 +1,20 @@
 const request = require('supertest');
-const app = require('../../src/app');
+const { connect, disconnect, clearDatabase } = require('../setup');
+
+let app;
+
+beforeAll(async () => {
+  await connect();
+  app = require('../../src/app');
+});
+
+afterAll(async () => {
+  await disconnect();
+});
+
+beforeEach(async () => {
+  await clearDatabase();
+});
 
 describe('Contact Endpoints', () => {
   describe('POST /api/contact', () => {

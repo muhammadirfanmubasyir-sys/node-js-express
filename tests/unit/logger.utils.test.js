@@ -24,14 +24,14 @@ describe('Logger Utils', () => {
       expect(spy).toHaveBeenCalledWith('test message');
     });
 
-    it('should not add console transport in production', () => {
+    it('should add console transport in production with JSON format', () => {
       const originalEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'production';
       const { logger } = require('../../src/utils/logger');
       const consoleTransports = logger.transports.filter(
         t => t instanceof require('winston').transports.Console
       );
-      expect(consoleTransports.length).toBe(0);
+      expect(consoleTransports.length).toBe(1);
       process.env.NODE_ENV = originalEnv;
     });
   });

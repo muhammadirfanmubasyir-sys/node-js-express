@@ -1,5 +1,16 @@
 const request = require('supertest');
-const app = require('../../src/app');
+const { connect, disconnect } = require('../setup');
+
+let app;
+
+beforeAll(async () => {
+  await connect();
+  app = require('../../src/app');
+});
+
+afterAll(async () => {
+  await disconnect();
+});
 
 describe('Health Endpoints', () => {
   describe('GET /health', () => {

@@ -1,12 +1,21 @@
+const { connect, disconnect, clearDatabase } = require('../setup');
+const User = require('../../src/models/User');
+const controller = require('../../src/controllers/authController');
+const { waitForResponse } = require('../helpers');
+
 describe('Auth Controller', () => {
-  let controller;
-  let authModule;
   let req, res, next;
 
-  beforeEach(() => {
-    jest.resetModules();
-    authModule = require('../../src/middleware/auth');
-    controller = require('../../src/controllers/authController');
+  beforeAll(async () => {
+    await connect();
+  });
+
+  afterAll(async () => {
+    await disconnect();
+  });
+
+  beforeEach(async () => {
+    await clearDatabase();
     req = { body: {}, user: {}, params: {} };
     res = {
       status: jest.fn().mockReturnThis(),
@@ -23,7 +32,8 @@ describe('Auth Controller', () => {
         password: 'password123',
         confirmPassword: 'password123'
       };
-      await controller.register(req, res, next);
+      controller.register(req, res, next);
+      await waitForResponse(res, next);
 
       expect(res.status).toHaveBeenCalledWith(201);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
@@ -39,10 +49,11 @@ describe('Auth Controller', () => {
       req.body = {
         name: 'Test',
         email: 'test@example.com',
-        password: 'pass1',
-        confirmPassword: 'pass2'
+        password: 'pass1234',
+        confirmPassword: 'pass5678'
       };
-      await controller.register(req, res, next);
+      controller.register(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 400,
@@ -51,13 +62,15 @@ describe('Auth Controller', () => {
     });
 
     it('should return 400 for existing email', async () => {
+      await User.create({ name: 'Admin', email: 'admin@example.com', password: 'password123', role: 'admin' });
       req.body = {
         name: 'Admin',
         email: 'admin@example.com',
         password: 'password123',
         confirmPassword: 'password123'
       };
-      await controller.register(req, res, next);
+      controller.register(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 400,
@@ -68,8 +81,10 @@ describe('Auth Controller', () => {
 
   describe('login', () => {
     it('should login with valid credentials', async () => {
-      req.body = { email: 'admin@example.com', password: 'admin123' };
-      await controller.login(req, res, next);
+      await User.create({ name: 'Admin', email: 'admin@example.com', password: 'password123', role: 'admin' });
+      req.body = { email: 'admin@example.com', password: 'password123' };
+      controller.login(req, res, next);
+      await waitForResponse(res, next);
 
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
         success: true,
@@ -81,8 +96,10 @@ describe('Auth Controller', () => {
     });
 
     it('should return 401 for wrong password', async () => {
-      req.body = { email: 'admin@example.com', password: 'wrong' };
-      await controller.login(req, res, next);
+      await User.create({ name: 'Admin', email: 'admin@example.com', password: 'password123', role: 'admin' });
+      req.body = { email: 'admin@example.com', password: 'wrongpassword' };
+      controller.login(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 401
@@ -90,8 +107,9 @@ describe('Auth Controller', () => {
     });
 
     it('should return 401 for non-existent user', async () => {
-      req.body = { email: 'nobody@example.com', password: 'pass' };
-      await controller.login(req, res, next);
+      req.body = { email: 'nobody@example.com', password: 'password123' };
+      controller.login(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 401
@@ -101,8 +119,9 @@ describe('Auth Controller', () => {
 
   describe('getMe', () => {
     it('should return current user', async () => {
-      req.user = { id: 1, name: 'Admin', email: 'admin@example.com', role: 'admin' };
-      await controller.getMe(req, res, next);
+      req.user = { id: '1', name: 'Admin', email: 'admin@example.com', role: 'admin' };
+      controller.getMe(req, res, next);
+      await waitForResponse(res, next);
 
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
         success: true,
@@ -113,9 +132,11 @@ describe('Auth Controller', () => {
 
   describe('updateProfile', () => {
     it('should update user profile', async () => {
-      req.user = { id: 1, name: 'Admin', email: 'admin@example.com', role: 'admin' };
+      const user = await User.create({ name: 'Admin', email: 'admin@example.com', password: 'password123', role: 'admin' });
+      req.user = { id: user._id, name: 'Admin', email: 'admin@example.com', role: 'admin' };
       req.body = { name: 'Updated Admin' };
-      await controller.updateProfile(req, res, next);
+      controller.updateProfile(req, res, next);
+      await waitForResponse(res, next);
 
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
         success: true,
@@ -125,18 +146,27 @@ describe('Auth Controller', () => {
       }));
     });
 
-    it('should update email', async () => {
-      req.user = { id: 1, name: 'Admin', email: 'admin@example.com', role: 'admin' };
-      req.body = { email: 'newadmin@example.com' };
-      await controller.updateProfile(req, res, next);
+    it('should update only email when name is not provided', async () => {
+      const user = await User.create({ name: 'Admin', email: 'admin@example.com', password: 'password123', role: 'admin' });
+      req.user = { id: user._id, name: 'Admin', email: 'admin@example.com', role: 'admin' };
+      req.body = { email: 'newemail@example.com' };
+      controller.updateProfile(req, res, next);
+      await waitForResponse(res, next);
 
-      expect(res.json).toHaveBeenCalled();
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+        success: true,
+        data: expect.objectContaining({
+          user: expect.objectContaining({ email: 'newemail@example.com' })
+        })
+      }));
     });
 
     it('should return 404 for non-existent user', async () => {
-      req.user = { id: 9999, name: 'Ghost', email: 'ghost@example.com', role: 'user' };
+      const fakeId = '507f1f77bcf86cd799439011';
+      req.user = { id: fakeId, name: 'Ghost', email: 'ghost@example.com', role: 'user' };
       req.body = { name: 'Updated' };
-      await controller.updateProfile(req, res, next);
+      controller.updateProfile(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 404,
@@ -147,13 +177,15 @@ describe('Auth Controller', () => {
 
   describe('changePassword', () => {
     it('should change password successfully', async () => {
-      req.user = { id: 1, role: 'admin' };
+      const user = await User.create({ name: 'Admin', email: 'admin@example.com', password: 'password123', role: 'admin' });
+      req.user = { id: user._id, role: 'admin' };
       req.body = {
-        currentPassword: 'admin123',
+        currentPassword: 'password123',
         newPassword: 'newpassword123',
         confirmNewPassword: 'newpassword123'
       };
-      await controller.changePassword(req, res, next);
+      controller.changePassword(req, res, next);
+      await waitForResponse(res, next);
 
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
         success: true,
@@ -162,13 +194,15 @@ describe('Auth Controller', () => {
     });
 
     it('should return 400 when new passwords do not match', async () => {
-      req.user = { id: 1, role: 'admin' };
+      const user = await User.create({ name: 'Admin', email: 'admin@example.com', password: 'password123', role: 'admin' });
+      req.user = { id: user._id, role: 'admin' };
       req.body = {
-        currentPassword: 'admin123',
-        newPassword: 'newpass1',
-        confirmNewPassword: 'newpass2'
+        currentPassword: 'password123',
+        newPassword: 'newpass1234',
+        confirmNewPassword: 'newpass5678'
       };
-      await controller.changePassword(req, res, next);
+      controller.changePassword(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 400,
@@ -177,13 +211,15 @@ describe('Auth Controller', () => {
     });
 
     it('should return 401 for wrong current password', async () => {
-      req.user = { id: 1, role: 'admin' };
+      const user = await User.create({ name: 'Admin', email: 'admin@example.com', password: 'password123', role: 'admin' });
+      req.user = { id: user._id, role: 'admin' };
       req.body = {
         currentPassword: 'wrongpassword',
         newPassword: 'newpassword123',
         confirmNewPassword: 'newpassword123'
       };
-      await controller.changePassword(req, res, next);
+      controller.changePassword(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 401,
@@ -192,13 +228,15 @@ describe('Auth Controller', () => {
     });
 
     it('should return 404 for non-existent user', async () => {
-      req.user = { id: 9999, role: 'user' };
+      const fakeId = '507f1f77bcf86cd799439011';
+      req.user = { id: fakeId, role: 'user' };
       req.body = {
-        currentPassword: 'pass',
-        newPassword: 'newpass123',
-        confirmNewPassword: 'newpass123'
+        currentPassword: 'password123',
+        newPassword: 'newpassword123',
+        confirmNewPassword: 'newpassword123'
       };
-      await controller.changePassword(req, res, next);
+      controller.changePassword(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 404,
@@ -212,10 +250,11 @@ describe('Auth Controller', () => {
       req.body = {
         name: 'New Admin',
         email: `newadmin${Date.now()}@example.com`,
-        password: 'admin123',
-        confirmPassword: 'admin123'
+        password: 'password123',
+        confirmPassword: 'password123'
       };
-      await controller.registerAdmin(req, res, next);
+      controller.registerAdmin(req, res, next);
+      await waitForResponse(res, next);
 
       expect(res.status).toHaveBeenCalledWith(201);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
@@ -231,10 +270,11 @@ describe('Auth Controller', () => {
       req.body = {
         name: 'Admin',
         email: 'admin@example.com',
-        password: 'pass1',
-        confirmPassword: 'pass2'
+        password: 'pass1234',
+        confirmPassword: 'pass5678'
       };
-      await controller.registerAdmin(req, res, next);
+      controller.registerAdmin(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 400
@@ -242,13 +282,15 @@ describe('Auth Controller', () => {
     });
 
     it('should return 400 for existing email', async () => {
+      await User.create({ name: 'Admin', email: 'admin@example.com', password: 'password123', role: 'admin' });
       req.body = {
         name: 'Admin',
         email: 'admin@example.com',
-        password: 'admin123',
-        confirmPassword: 'admin123'
+        password: 'password123',
+        confirmPassword: 'password123'
       };
-      await controller.registerAdmin(req, res, next);
+      controller.registerAdmin(req, res, next);
+      await waitForResponse(res, next);
 
       expect(next).toHaveBeenCalledWith(expect.objectContaining({
         statusCode: 400

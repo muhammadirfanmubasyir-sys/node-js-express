@@ -1,68 +1,50 @@
 const { ApiError, asyncHandler } = require('../middleware/error');
-
-// Mock product database (in production, this would be a real database)
-let products = [
-  { id: 1, name: 'Mouse', price: 10, description: 'Wireless mouse', category: 'Electronics', inStock: true },
-  { id: 2, name: 'Laptop', price: 20, description: 'Gaming laptop', category: 'Electronics', inStock: true },
-  { id: 3, name: 'Monitor', price: 30, description: '4K monitor', category: 'Electronics', inStock: true },
-  { id: 4, name: 'Keyboard', price: 15, description: 'Mechanical keyboard', category: 'Electronics', inStock: false },
-  { id: 5, name: 'Headphones', price: 25, description: 'Noise cancelling headphones', category: 'Electronics', inStock: true }
-];
-
-// Generate unique ID
-const generateId = () => {
-  return Math.max(...products.map(p => p.id), 0) + 1;
-};
+const Product = require('../models/Product');
+const { logger } = require('../utils/logger');
 
 // @desc    Get all products
 // @route   GET /api/products
 // @access  Public
 const getProducts = asyncHandler(async (req, res) => {
-  const { page = 1, limit = 10, sort = 'asc', sortBy = 'id' } = req.query;
+  const { page = 1, limit = 10, sort = 'asc', sortBy = 'createdAt' } = req.query;
+  logger.info(`Getting products - page: ${page}, limit: ${limit}, sort: ${sort}, sortBy: ${sortBy}`);
 
-  // Sort products
-  const sortedProducts = [...products].sort((a, b) => {
-    if (sort === 'asc') {
-      return a[sortBy] > b[sortBy] ? 1 : -1;
-    }
-    return a[sortBy] < b[sortBy] ? 1 : -1;
-  });
+  const pageNum = parseInt(page, 10);
+  const limitNum = parseInt(limit, 10);
+  const skip = (pageNum - 1) * limitNum;
 
-  // Pagination
-  const startIndex = (page - 1) * limit;
-  const endIndex = page * limit;
-  const paginatedProducts = sortedProducts.slice(startIndex, endIndex);
+  const sortDir = sort === 'desc' ? -1 : 1;
+  const sortObj = { [sortBy]: sortDir };
 
-  // Response with pagination info
-  const response = {
+  const [products, total] = await Promise.all([
+    Product.find().sort(sortObj).skip(skip).limit(limitNum),
+    Product.countDocuments()
+  ]);
+
+  res.json({
     success: true,
-    count: paginatedProducts.length,
-    total: products.length,
+    count: products.length,
+    total,
     pagination: {
-      page: parseInt(page, 10),
-      limit: parseInt(limit, 10),
-      totalPages: Math.ceil(products.length / limit)
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.ceil(total / limitNum)
     },
-    data: paginatedProducts
-  };
-
-  res.json(response);
+    data: products
+  });
 });
 
 // @desc    Get product by ID
 // @route   GET /api/products/:id
 // @access  Public
 const getProductById = asyncHandler(async (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  
-  if (isNaN(id)) {
-    throw new ApiError(400, 'Invalid product ID');
-  }
+  const { id } = req.params;
+  logger.info(`Getting product by ID: ${id}`);
+  const product = await Product.findById(id);
 
-  const product = products.find(p => p.id === id);
-  
   if (!product) {
-    throw new ApiError(404, `Product with ID ${id} not found`);
+    logger.error(`Product not found: ${id}`);
+    throw new ApiError(404, `Product not found`);
   }
 
   res.json({
@@ -76,31 +58,26 @@ const getProductById = asyncHandler(async (req, res) => {
 // @access  Private/Admin
 const createProduct = asyncHandler(async (req, res) => {
   const { name, price, description, category, inStock } = req.body;
+  logger.info(`Creating product: ${name}`);
 
-  // Check if product already exists
-  const existingProduct = products.find(p => p.name.toLowerCase() === name.toLowerCase());
+  const existingProduct = await Product.findOne({ name: { $regex: new RegExp(`^${name}$`, 'i') } });
   if (existingProduct) {
+    logger.error(`Product already exists: ${name}`);
     throw new ApiError(400, 'Product with this name already exists');
   }
 
-  // Create new product
-  const newProduct = {
-    id: generateId(),
+  const product = await Product.create({
     name,
     price,
     description: description || '',
     category: category || 'General',
-    inStock: inStock !== undefined ? inStock : true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
-
-  products.push(newProduct);
+    inStock: inStock !== undefined ? inStock : true
+  });
 
   res.status(201).json({
     success: true,
     message: 'Product created successfully',
-    data: newProduct
+    data: product
   });
 });
 
@@ -108,32 +85,23 @@ const createProduct = asyncHandler(async (req, res) => {
 // @route   PUT /api/products/:id
 // @access  Private/Admin
 const updateProduct = asyncHandler(async (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  
-  if (isNaN(id)) {
-    throw new ApiError(400, 'Invalid product ID');
+  const { id } = req.params;
+  logger.info(`Updating product: ${id}`);
+  const product = await Product.findByIdAndUpdate(
+    req.params.id,
+    req.body,
+    { new: true, runValidators: true }
+  );
+
+  if (!product) {
+    logger.error(`Product not found for update: ${id}`);
+    throw new ApiError(404, `Product not found`);
   }
-
-  const productIndex = products.findIndex(p => p.id === id);
-  
-  if (productIndex === -1) {
-    throw new ApiError(404, `Product with ID ${id} not found`);
-  }
-
-  // Update product
-  const updatedProduct = {
-    ...products[productIndex],
-    ...req.body,
-    id, // Ensure ID doesn't change
-    updatedAt: new Date().toISOString()
-  };
-
-  products[productIndex] = updatedProduct;
 
   res.json({
     success: true,
     message: 'Product updated successfully',
-    data: updatedProduct
+    data: product
   });
 });
 
@@ -141,25 +109,19 @@ const updateProduct = asyncHandler(async (req, res) => {
 // @route   DELETE /api/products/:id
 // @access  Private/Admin
 const deleteProduct = asyncHandler(async (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  
-  if (isNaN(id)) {
-    throw new ApiError(400, 'Invalid product ID');
-  }
+  const { id } = req.params;
+  logger.info(`Deleting product: ${id}`);
+  const product = await Product.findByIdAndDelete(id);
 
-  const productIndex = products.findIndex(p => p.id === id);
-  
-  if (productIndex === -1) {
-    throw new ApiError(404, `Product with ID ${id} not found`);
+  if (!product) {
+    logger.error(`Product not found for deletion: ${id}`);
+    throw new ApiError(404, `Product not found`);
   }
-
-  // Remove product
-  const deletedProduct = products.splice(productIndex, 1)[0];
 
   res.json({
     success: true,
     message: 'Product deleted successfully',
-    data: deletedProduct
+    data: product
   });
 });
 
@@ -168,43 +130,39 @@ const deleteProduct = asyncHandler(async (req, res) => {
 // @access  Public
 const searchProducts = asyncHandler(async (req, res) => {
   const { q, category, minPrice, maxPrice, inStock } = req.query;
+  logger.info(`Searching products - q: ${q}, category: ${category}, minPrice: ${minPrice}, maxPrice: ${maxPrice}, inStock: ${inStock}`);
 
-  let filteredProducts = [...products];
+  const filter = {};
 
-  // Search by name or description
   if (q) {
-    const searchTerm = q.toLowerCase();
-    filteredProducts = filteredProducts.filter(p => 
-      p.name.toLowerCase().includes(searchTerm) ||
-      p.description.toLowerCase().includes(searchTerm)
-    );
+    filter.$or = [
+      { name: { $regex: q, $options: 'i' } },
+      { description: { $regex: q, $options: 'i' } }
+    ];
   }
 
-  // Filter by category
   if (category) {
-    filteredProducts = filteredProducts.filter(p => 
-      p.category.toLowerCase() === category.toLowerCase()
-    );
+    filter.category = { $regex: new RegExp(`^${category}$`, 'i') };
   }
 
-  // Filter by price range
   if (minPrice) {
-    filteredProducts = filteredProducts.filter(p => p.price >= parseFloat(minPrice));
-  }
-  if (maxPrice) {
-    filteredProducts = filteredProducts.filter(p => p.price <= parseFloat(maxPrice));
+    filter.price = { ...filter.price, $gte: parseFloat(minPrice) };
   }
 
-  // Filter by stock status
-  if (inStock !== undefined) {
-    const inStockBool = inStock === 'true';
-    filteredProducts = filteredProducts.filter(p => p.inStock === inStockBool);
+  if (maxPrice) {
+    filter.price = { ...filter.price, $lte: parseFloat(maxPrice) };
   }
+
+  if (inStock !== undefined) {
+    filter.inStock = inStock === 'true';
+  }
+
+  const products = await Product.find(filter);
 
   res.json({
     success: true,
-    count: filteredProducts.length,
-    data: filteredProducts
+    count: products.length,
+    data: products
   });
 });
 
@@ -212,7 +170,8 @@ const searchProducts = asyncHandler(async (req, res) => {
 // @route   GET /api/products/categories
 // @access  Public
 const getCategories = asyncHandler(async (req, res) => {
-  const categories = [...new Set(products.map(p => p.category))];
+  logger.info('Getting product categories');
+  const categories = await Product.distinct('category');
 
   res.json({
     success: true,

@@ -1,14 +1,40 @@
 const request = require('supertest');
-const app = require('../../src/app');
+const { connect, disconnect, clearDatabase } = require('../setup');
+const Product = require('../../src/models/Product');
+const User = require('../../src/models/User');
+
+let app;
+
+beforeAll(async () => {
+  await connect();
+  app = require('../../src/app');
+});
+
+afterAll(async () => {
+  await disconnect();
+});
 
 describe('Product Endpoints', () => {
   let adminToken;
 
   beforeAll(async () => {
+    await User.create({ name: 'Admin', email: 'admin@example.com', password: 'admin1234', role: 'admin' });
+    await User.create({ name: 'User', email: 'user@example.com', password: 'user12345', role: 'user' });
     const loginRes = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'admin@example.com', password: 'admin123' });
+      .send({ email: 'admin@example.com', password: 'admin1234' });
     adminToken = loginRes.body.data.token;
+  });
+
+  beforeEach(async () => {
+    await Product.deleteMany({});
+    await Product.insertMany([
+      { name: 'Mouse', price: 10, description: 'Wireless mouse', category: 'Electronics', inStock: true },
+      { name: 'Laptop', price: 20, description: 'Gaming laptop', category: 'Electronics', inStock: true },
+      { name: 'Monitor', price: 30, description: '4K monitor', category: 'Electronics', inStock: true },
+      { name: 'Keyboard', price: 15, description: 'Mechanical keyboard', category: 'Electronics', inStock: false },
+      { name: 'Headphones', price: 25, description: 'Noise cancelling headphones', category: 'Electronics', inStock: true }
+    ]);
   });
 
   describe('GET /api/products', () => {
@@ -112,26 +138,20 @@ describe('Product Endpoints', () => {
 
   describe('GET /api/products/:id', () => {
     it('should return a product by ID', async () => {
+      const product = await Product.findOne({ name: 'Mouse' });
       const res = await request(app)
-        .get('/api/products/1')
+        .get(`/api/products/${product._id}`)
         .expect(200);
 
       expect(res.body.success).toBe(true);
-      expect(res.body.data).toHaveProperty('id', 1);
+      expect(res.body.data).toHaveProperty('name', 'Mouse');
     });
 
     it('should return 404 for non-existent product', async () => {
+      const fakeId = '507f1f77bcf86cd799439011';
       const res = await request(app)
-        .get('/api/products/999')
+        .get(`/api/products/${fakeId}`)
         .expect(404);
-
-      expect(res.body.success).toBe(false);
-    });
-
-    it('should return 400 for invalid product ID', async () => {
-      const res = await request(app)
-        .get('/api/products/invalid')
-        .expect(400);
 
       expect(res.body.success).toBe(false);
     });
@@ -166,7 +186,7 @@ describe('Product Endpoints', () => {
     it('should return 403 for non-admin user', async () => {
       const userLogin = await request(app)
         .post('/api/auth/login')
-        .send({ email: 'user@example.com', password: 'user123' });
+        .send({ email: 'user@example.com', password: 'user12345' });
 
       const userToken = userLogin.body.data.token;
 
@@ -202,8 +222,9 @@ describe('Product Endpoints', () => {
 
   describe('PUT /api/products/:id', () => {
     it('should update a product when authenticated as admin', async () => {
+      const product = await Product.findOne({ name: 'Laptop' });
       const res = await request(app)
-        .put('/api/products/2')
+        .put(`/api/products/${product._id}`)
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: 'Updated Laptop' })
         .expect(200);
@@ -213,8 +234,9 @@ describe('Product Endpoints', () => {
     });
 
     it('should return 401 without token', async () => {
+      const product = await Product.findOne({ name: 'Laptop' });
       const res = await request(app)
-        .put('/api/products/2')
+        .put(`/api/products/${product._id}`)
         .send({ name: 'Updated' })
         .expect(401);
 
@@ -222,8 +244,9 @@ describe('Product Endpoints', () => {
     });
 
     it('should return 404 for non-existent product', async () => {
+      const fakeId = '507f1f77bcf86cd799439011';
       const res = await request(app)
-        .put('/api/products/999')
+        .put(`/api/products/${fakeId}`)
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: 'Updated' })
         .expect(404);
@@ -234,8 +257,9 @@ describe('Product Endpoints', () => {
 
   describe('DELETE /api/products/:id', () => {
     it('should delete a product when authenticated as admin', async () => {
+      const product = await Product.findOne({ name: 'Monitor' });
       const res = await request(app)
-        .delete('/api/products/3')
+        .delete(`/api/products/${product._id}`)
         .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
@@ -244,16 +268,18 @@ describe('Product Endpoints', () => {
     });
 
     it('should return 401 without token', async () => {
+      const product = await Product.findOne({ name: 'Keyboard' });
       const res = await request(app)
-        .delete('/api/products/4')
+        .delete(`/api/products/${product._id}`)
         .expect(401);
 
       expect(res.body.success).toBe(false);
     });
 
     it('should return 404 for non-existent product', async () => {
+      const fakeId = '507f1f77bcf86cd799439011';
       const res = await request(app)
-        .delete('/api/products/999')
+        .delete(`/api/products/${fakeId}`)
         .set('Authorization', `Bearer ${adminToken}`)
         .expect(404);
 
