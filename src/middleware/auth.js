@@ -1,14 +1,8 @@
 const jwt = require('jsonwebtoken');
 const { ApiError } = require('./error');
 const config = require('../config/env');
+const userService = require('../services/userService');
 
-// Mock user database (in production, this would be a real database)
-const users = [
-  { id: 1, name: 'Admin', email: 'admin@example.com', password: 'admin123', role: 'admin' },
-  { id: 2, name: 'User', email: 'user@example.com', password: 'user123', role: 'user' }
-];
-
-// Generate JWT token
 const generateToken = (userId, role) => {
   return jwt.sign(
     { id: userId, role },
@@ -17,30 +11,26 @@ const generateToken = (userId, role) => {
   );
 };
 
-// Verify JWT token
 const verifyToken = (token) => {
   return jwt.verify(token, config.JWT_SECRET);
 };
 
-// Authentication middleware
-const authenticate = (req, res, next) => {
+const authenticate = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
-    
+
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return next(new ApiError(401, 'Access denied. No token provided.'));
     }
 
     const token = authHeader.split(' ')[1];
     const decoded = verifyToken(token);
-    
-    // Find user in database (mock)
-    const user = users.find(u => u.id === decoded.id);
+
+    const user = await userService.getUserById(decoded.id);
     if (!user) {
       return next(new ApiError(401, 'Invalid token. User not found.'));
     }
 
-    // Attach user to request object
     req.user = {
       id: user.id,
       name: user.name,
@@ -60,7 +50,6 @@ const authenticate = (req, res, next) => {
   }
 };
 
-// Authorization middleware factory
 const authorize = (...roles) => {
   return (req, res, next) => {
     if (!req.user) {
@@ -75,20 +64,18 @@ const authorize = (...roles) => {
   };
 };
 
-// Optional authentication (doesn't fail if no token)
-const optionalAuth = (req, res, next) => {
+const optionalAuth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
-    
+
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return next();
     }
 
     const token = authHeader.split(' ')[1];
     const decoded = verifyToken(token);
-    
-    // Find user in database (mock)
-    const user = users.find(u => u.id === decoded.id);
+
+    const user = await userService.getUserById(decoded.id);
     if (user) {
       req.user = {
         id: user.id,
@@ -100,7 +87,6 @@ const optionalAuth = (req, res, next) => {
 
     next();
   } catch (error) {
-    // Continue without authentication if token is invalid
     next();
   }
 };
@@ -110,6 +96,5 @@ module.exports = {
   verifyToken,
   authenticate,
   authorize,
-  optionalAuth,
-  users // Export for testing purposes
+  optionalAuth
 };

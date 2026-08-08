@@ -27,5 +27,9 @@ module.exports = {
   LOG_LEVEL: process.env.LOG_LEVEL || 'info',
   MONGODB_URI: process.env.MONGODB_URI || 'mongodb://localhost:27017/node-express-app',
   JWT_SECRET: process.env.JWT_SECRET,
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '24h'
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '24h',
+  REDIS_HOST: process.env.REDIS_HOST || 'localhost',
+  REDIS_PORT: parseInt(process.env.REDIS_PORT, 10) || 6379,
+  REDIS_PASSWORD: process.env.REDIS_PASSWORD || '',
+  REDIS_DB: parseInt(process.env.REDIS_DB, 10) || 0
 };

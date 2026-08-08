@@ -18,6 +18,7 @@ router.get('/', (req, res) => {
   const healthcheck = {
     uptime: process.uptime(),
     message: 'OK',
+    status: 'OK',
     timestamp: Date.now(),
     date: new Date().toISOString(),
     system: {
