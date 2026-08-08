@@ -1,8 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const { validate, schemas } = require('../middleware/validate');
-const { asyncHandler, ApiError } = require('../middleware/error');
+const { asyncHandler } = require('../middleware/error');
 const contactService = require('../services/contactService');
+const { logger } = require('../utils/logger');
 
 /**
  * @swagger
@@ -23,12 +24,12 @@ const contactService = require('../services/contactService');
  *         description: Validation error
  */
 router.post('/', validate(schemas.contact), asyncHandler(async (req, res) => {
+  logger.info('Contact POST: Submitting contact form', { name: req.body.name, email: req.body.email });
   const { name, email, message } = req.body;
 
   const contact = await contactService.createContact({ name, email, message });
 
-  console.log('Contact form submission:', { name, email, message });
-
+  logger.info('Contact POST: Contact form submitted successfully', { id: contact.id, name, email });
   res.status(201).json({
     success: true,
     message: 'Thank you for your message! We will get back to you soon.',
@@ -52,6 +53,7 @@ router.post('/', validate(schemas.contact), asyncHandler(async (req, res) => {
  *         description: Successful response
  */
 router.get('/', asyncHandler(async (req, res) => {
+  logger.info('Contact GET: Fetching contact information');
   res.json({
     success: true,
     data: {

@@ -1,16 +1,20 @@
 const { ApiError, asyncHandler } = require('../middleware/error');
 const { generateToken } = require('../middleware/auth');
 const userService = require('../services/userService');
+const { logger } = require('../utils/logger');
 
 const register = asyncHandler(async (req, res) => {
+  logger.info('Register: Starting user registration', { email: req.body.email });
   const { name, email, password, confirmPassword } = req.body;
 
   if (password !== confirmPassword) {
+    logger.error('Register: Passwords do not match', { email });
     throw new ApiError(400, 'Passwords do not match');
   }
 
   const existingUser = await userService.getUserByEmail(email);
   if (existingUser) {
+    logger.error('Register: User already exists', { email });
     throw new ApiError(400, 'User with this email already exists');
   }
 
@@ -23,6 +27,7 @@ const register = asyncHandler(async (req, res) => {
 
   const token = generateToken(newUser.id, newUser.role);
 
+  logger.info('Register: User registered successfully', { userId: newUser.id, email });
   res.status(201).json({
     success: true,
     message: 'User registered successfully',
@@ -39,21 +44,25 @@ const register = asyncHandler(async (req, res) => {
 });
 
 const login = asyncHandler(async (req, res) => {
+  logger.info('Login: Starting user login', { email: req.body.email });
   const { email, password } = req.body;
 
   const user = await userService.getUserByEmail(email);
   if (!user) {
+    logger.error('Login: User not found', { email });
     throw new ApiError(401, 'Invalid email or password');
   }
 
   const userWithPassword = await userService.getUserById(user.id);
   const isPasswordValid = await userService.verifyPassword(password, userWithPassword.password);
   if (!isPasswordValid) {
+    logger.error('Login: Invalid password', { email, userId: user.id });
     throw new ApiError(401, 'Invalid email or password');
   }
 
   const token = generateToken(user.id, user.role);
 
+  logger.info('Login: User logged in successfully', { userId: user.id, email });
   res.json({
     success: true,
     message: 'Login successful',
@@ -70,6 +79,7 @@ const login = asyncHandler(async (req, res) => {
 });
 
 const getMe = asyncHandler(async (req, res) => {
+  logger.info('GetMe: Fetching user profile', { userId: req.user.id });
   res.json({
     success: true,
     data: {
@@ -79,6 +89,7 @@ const getMe = asyncHandler(async (req, res) => {
 });
 
 const updateProfile = asyncHandler(async (req, res) => {
+  logger.info('UpdateProfile: Updating user profile', { userId: req.user.id });
   const { name, email } = req.body;
 
   const updatedUser = await userService.updateUser(req.user.id, {
@@ -87,9 +98,11 @@ const updateProfile = asyncHandler(async (req, res) => {
   });
 
   if (!updatedUser) {
+    logger.error('UpdateProfile: User not found', { userId: req.user.id });
     throw new ApiError(404, 'User not found');
   }
 
+  logger.info('UpdateProfile: Profile updated successfully', { userId: req.user.id });
   res.json({
     success: true,
     message: 'Profile updated successfully',
@@ -105,20 +118,24 @@ const updateProfile = asyncHandler(async (req, res) => {
 });
 
 const changePassword = asyncHandler(async (req, res) => {
+  logger.info('ChangePassword: Changing user password', { userId: req.user.id });
   const { currentPassword, newPassword, confirmNewPassword } = req.body;
 
   if (newPassword !== confirmNewPassword) {
+    logger.error('ChangePassword: New passwords do not match', { userId: req.user.id });
     throw new ApiError(400, 'New passwords do not match');
   }
 
   const user = await userService.getUserById(req.user.id);
   if (!user) {
+    logger.error('ChangePassword: User not found', { userId: req.user.id });
     throw new ApiError(404, 'User not found');
   }
 
   const userWithPassword = await userService.getUserById(req.user.id);
   const isPasswordValid = await userService.verifyPassword(currentPassword, userWithPassword.password);
   if (!isPasswordValid) {
+    logger.error('ChangePassword: Invalid current password', { userId: req.user.id });
     throw new ApiError(401, 'Current password is incorrect');
   }
 
@@ -126,6 +143,7 @@ const changePassword = asyncHandler(async (req, res) => {
     password: newPassword
   });
 
+  logger.info('ChangePassword: Password changed successfully', { userId: req.user.id });
   res.json({
     success: true,
     message: 'Password changed successfully'
@@ -133,14 +151,17 @@ const changePassword = asyncHandler(async (req, res) => {
 });
 
 const registerAdmin = asyncHandler(async (req, res) => {
+  logger.info('RegisterAdmin: Starting admin registration', { email: req.body.email });
   const { name, email, password, confirmPassword } = req.body;
 
   if (password !== confirmPassword) {
+    logger.error('RegisterAdmin: Passwords do not match', { email });
     throw new ApiError(400, 'Passwords do not match');
   }
 
   const existingUser = await userService.getUserByEmail(email);
   if (existingUser) {
+    logger.error('RegisterAdmin: User already exists', { email });
     throw new ApiError(400, 'User with this email already exists');
   }
 
@@ -153,6 +174,7 @@ const registerAdmin = asyncHandler(async (req, res) => {
 
   const token = generateToken(newAdmin.id, newAdmin.role);
 
+  logger.info('RegisterAdmin: Admin registered successfully', { userId: newAdmin.id, email });
   res.status(201).json({
     success: true,
     message: 'Admin registered successfully',

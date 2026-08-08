@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const os = require('os');
+const { logger } = require('../utils/logger');
 
 /**
  * @swagger
@@ -15,6 +16,7 @@ const os = require('os');
  *         description: Service unhealthy
  */
 router.get('/', (req, res) => {
+  logger.info('Health: Health check requested');
   const healthcheck = {
     uptime: process.uptime(),
     message: 'OK',
@@ -42,8 +44,10 @@ router.get('/', (req, res) => {
   };
 
   try {
+    logger.info('Health: Health check successful');
     res.status(200).json(healthcheck);
   } catch (error) {
+    logger.error('Health: Health check failed', { error: error.message });
     healthcheck.message = error.message;
     res.status(503).json(healthcheck);
   }
@@ -60,6 +64,7 @@ router.get('/', (req, res) => {
  *         description: Service ready
  */
 router.get('/ready', (req, res) => {
+  logger.info('Health: Readiness check requested');
   // In production, check if all services are ready
   // (database, cache, external APIs, etc.)
   
@@ -73,6 +78,7 @@ router.get('/ready', (req, res) => {
     }
   };
 
+  logger.info('Health: Readiness check successful');
   res.status(200).json(readiness);
 });
 
@@ -87,6 +93,7 @@ router.get('/ready', (req, res) => {
  *         description: Service alive
  */
 router.get('/live', (req, res) => {
+  logger.info('Health: Liveness check requested');
   res.status(200).json({
     status: 'alive',
     timestamp: Date.now()
